@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>二进制到方波信号转换器</title>
+    <style>
+        body {
+            font-family: 'Courier New', Courier, monospace; /* 更符合技术感的字体 */
+            background-color: #1e1e1e; /* 深色背景 */
+            color: #ffffff; /* 默认白色文字 */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 30px; /* 增加页面整体 padding */
+            padding-top: 80px;
+            margin: 0; /* 重置默认 margin */
+        }
+        .input-container {
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            background-color: #2d2d2d; /* 输入框容器背景 */
+            padding: 10px 15px;
+            border-radius: 5px;
+        }
+        label {
+            margin-right: 8px;
+            font-weight: bold;
+            color: #4caf50; /* 绿色标签 */
+        }
+        input {
+            padding: 8px;
+            background-color: #3e3e3e; /* 输入框背景 */
+            color: #ffffff; /* 输入框文字 */
+            border: 1px solid #555;
+            border-radius: 4px;
+            font-family: 'Courier New', Courier, monospace;
+            width: 250px;
+        }
+        input::placeholder {
+            color: #888; /* 占位符文字颜色 */
+        }
+        button {
+            margin-top: 30px;
+            padding: 10px 20px;
+            background-color: #4caf50; /* 绿色按钮 */
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #45a049; /* 悬停效果 */
+        }
+        canvas {
+            border: 1px solid #444; /* 深色边框 */
+            background-color: #000000; /* 黑色画布背景 */
+            margin-top: 15px;
+            display: block;
+            /* 可以通过调整 width 和 height 来改变画布大小 */
+        }
+        .error {
+            color: #f44336; /* 红色错误信息 */
+            margin-top: 8px;
+            min-height: 1.2em;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="input-container">
+        <label for="binaryInput">0b</label>
+        <input type="text" id="binaryInput" placeholder="输入二进制数字 (0 和 1)" maxlength="32" autofocus>
+    </div>
+    <div id="errorMessage" class="error"></div>
+    <canvas id="waveformCanvas" width="900" height="300"></canvas> 
+    <!-- 增大画布尺寸以提供更大绘图区域 -->
+    <button id="downloadButton">保存波形图</button>
+
+    <script>
+        const binaryInput = document.getElementById('binaryInput');
+        const errorMessage = document.getElementById('errorMessage');
+        const downloadButton = document.getElementById('downloadButton');
+        const canvas = document.getElementById('waveformCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let currentBinary = '';
+
+        function isValidBinary(str) {
+            return /^[01]*$/.test(str);
+        }
+
+        function drawWaveform(binaryStr) {
+            const width = canvas.width;
+            const height = canvas.height;
+            // --- 调整 margins 以增加 padding ---
+            const topMargin = 40;     // 波形图上边距
+            const bottomMargin = 80;  // 波形图下边距 (为文字留出更多空间)
+            const sideMargin = 40;    // 波形图左右边距
+            const waveVerticalCenter = (height - bottomMargin + topMargin) / 2; // 波形垂直中心
+            const waveAmplitude = (height - topMargin - bottomMargin) / 2 - 10; // 波形振幅
+            const highLevelY = waveVerticalCenter - waveAmplitude; // 高电平 Y 坐标
+            const lowLevelY = waveVerticalCenter + waveAmplitude;  // 低电平 Y 坐标
+
+            const bitCount = binaryStr.length;
+
+            // 清空画布并填充黑色背景
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, width, height);
+
+            if (bitCount === 0) {
+                ctx.font = '18px \'Courier New\', Courier, monospace';
+                ctx.fillStyle = '#888888'; // 灰色提示文字
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('请输入二进制数字以生成波形', width / 2, height / 2);
+                return;
+            }
+
+            const stepWidth = (width - 2 * sideMargin) / bitCount;
+            const halfStep = stepWidth / 2;
+
+            // 绘制方波
+            ctx.beginPath();
+            ctx.strokeStyle = '#4caf50'; // 绿色线条
+            ctx.lineWidth = 3; // 稍粗的线条
+
+            let x = sideMargin;
+            let y = lowLevelY; // 初始电平为低
+            ctx.moveTo(x, y);
+
+            for (let i = 0; i < bitCount; i++) {
+                const bit = binaryStr[i];
+                const isHigh = (bit === '1');
+                y = isHigh ? highLevelY : lowLevelY;
+
+                // 垂直线上升或下降
+                ctx.lineTo(x, y);
+                // 水平线保持电平
+                x += stepWidth;
+                ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // 绘制位值文本
+            ctx.font = 'bold 16px \'Courier New\', Courier, monospace'; // 粗体等宽字体
+            ctx.fillStyle = '#FFFFFF'; // 白色文字
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top'; // 文字顶部对齐
+            x = sideMargin + halfStep;
+            // 文字绘制在波形下方留出的空间内
+            const textY = height - bottomMargin + 15; 
+            for (let i = 0; i < bitCount; i++) {
+                ctx.fillText(binaryStr[i], x, textY);
+                x += stepWidth;
+            }
+
+            // 绘制位边界虚线 (可选，使用较暗的颜色)
+            ctx.beginPath();
+            ctx.setLineDash([6, 4]);
+            ctx.strokeStyle = '#333333'; // 深灰色虚线
+            ctx.lineWidth = 1;
+            for (let i = 1; i < bitCount; i++) {
+                const lineX = sideMargin + i * stepWidth;
+                ctx.moveTo(lineX, topMargin);
+                ctx.lineTo(lineX, height - bottomMargin);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            // 绘制波形区域的水平参考线 (可选)
+            ctx.beginPath();
+             ctx.setLineDash([2, 4]); // 更细的虚线
+             ctx.strokeStyle = '#222222'; // 很暗的灰色
+             ctx.lineWidth = 1;
+             // 高电平参考线
+             ctx.moveTo(sideMargin, highLevelY);
+             ctx.lineTo(width - sideMargin, highLevelY);
+             // 低电平参考线
+             ctx.moveTo(sideMargin, lowLevelY);
+             ctx.lineTo(width - sideMargin, lowLevelY);
+             ctx.stroke();
+             ctx.setLineDash([]);
+        }
+
+        binaryInput.addEventListener('input', (e) => {
+            const inputVal = e.target.value;
+            errorMessage.textContent = '';
+
+            if (isValidBinary(inputVal)) {
+                currentBinary = inputVal;
+                drawWaveform(currentBinary);
+            } else {
+                errorMessage.textContent = '❌ 输入无效，请只输入 0 和 1。';
+            }
+        });
+
+        // 保存功能
+        downloadButton.addEventListener('click', () => {
+            if (currentBinary === '') {
+                alert('没有可保存的波形。');
+                return;
+            }
+            try {
+                canvas.toBlob((blob) => {
+                    if (!blob) {
+                        alert('生成图片失败。');
+                        return;
+                    }
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.style.display = 'none';
+                    link.href = url;
+                    link.download = `binary_waveform_${currentBinary}.png`;
+
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+
+                    URL.revokeObjectURL(url);
+                }, 'image/png');
+            } catch (error) {
+                console.error("下载图片时出错:", error);
+                alert('保存图片时发生错误。');
+            }
+        });
+
+        // 初始化
+        drawWaveform(currentBinary);
+    </script>
+
+</body>
+</html>
